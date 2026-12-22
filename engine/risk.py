@@ -142,10 +142,11 @@ class Model:
 def targets(L, weeks, min_base=8.0):
     """every (vantage t, game d) pair inside a week: t = each game date of the week, d = his games on/after t."""
     M = Model(L)
+    last = max((d for pid, d in L.act if L.played(pid, d)), default="")   # games not played yet cannot be scored
     out = []
     for pid, gl in M.games.items():
         for w in weeks:
-            ds = [(d, team) for d, team in gl if N.week_of(d) == w and d < "2026-11-10"]
+            ds = [(d, team) for d, team in gl if N.week_of(d) == w and d <= last]
             for i, (t, _) in enumerate(ds):
                 for d, team in ds[i:]:
                     if L.act.get((pid, d)) is None and L.proj.get((pid, d)) is None:

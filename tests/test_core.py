@@ -5,7 +5,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "alerts"), os.path.join(ROOT, "engine"), os.path.join(ROOT, "almanac")]
 os.chdir(ROOT)
-import notify, sync_locks, nbadata as N, risk as R, lock as K  # noqa: E402
+import notify, sync_locks, official_weeks as O, nbadata as N, risk as R, lock as K  # noqa: E402
 
 LIVE = json.load(open("site/data/live.json")) if os.path.exists("site/data/live.json") else json.load(open("/tmp/live.json"))
 PLAN = json.load(open("site/data/plan.json"))
@@ -113,12 +113,20 @@ class Official(unittest.TestCase):
             self.assertAlmostEqual(sum(w[k][mgr] for k in w), s["fpts"] + s.get("fpts_decimal", 0) / 100, places=1)
 
     def test_new_week_is_difference(self):
-        out = tempfile.mktemp(suffix=".json"); json.dump(json.load(open("site/data/official.json")), open(out, "w"))
-        base = len(self.build(0, tempfile.mktemp(suffix=".json")))
+        # make up the earlier weeks (all points in week 1) so the result does not depend on how far the season is
+        users = {u["user_id"]: u["display_name"].lower() for u in LIVE["users"]}
+        settled = min(sum(r["settings"].get(k, 0) for k in ("wins", "losses", "ties")) for r in LIVE["rosters"])
+        saved = {str(k): {} for k in range(1, settled + 1)}
+        gained = {}
+        for i, r in enumerate(LIVE["rosters"]):
+            s, name = r["settings"], O.NAMES[users[r["owner_id"]]]
+            gained[name] = 200 + i                              # what build() adds to this roster's season total
+            for k in saved:
+                saved[k][name] = s["fpts"] + s.get("fpts_decimal", 0) / 100 if k == "1" else 0
+        out = tempfile.mktemp(suffix=".json"); json.dump({"weeks": saved}, open(out, "w"))
         w = self.build(1, out)
-        self.assertEqual(len(w), base + 1)                      # one more settled week => exactly one new official week
-        newest = w[str(max(map(int, w)))]
-        self.assertTrue(all(190 < v < 215 for v in newest.values()))
+        self.assertEqual(set(w) - set(saved), {str(settled + 1)})   # one more settled week => exactly one new one
+        self.assertEqual(w[str(settled + 1)], gained)
 
 
 class Engine(unittest.TestCase):
